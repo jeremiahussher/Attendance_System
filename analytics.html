@@ -1,0 +1,76 @@
+{% set q=request.args %}
+{% macro options(items,key,current=none) %}
+{% for id,label in items %}<option value="{{id}}" {% if (current if current is not none else q.get(key,''))|string == id|string %}selected{% endif %}>{{label}}</option>{% endfor %}
+{% endmacro %}
+{% macro link(target,updates) -%}
+{% set params=q.to_dict() %}{% set ignored=params.update(updates) %}/?{{params|urlencode}}#{{target}}
+{%- endmacro %}
+{% macro badge(p) %}<span class="risk r{{p.color}}">{{p.risk}}</span>{% endmacro %}
+{% macro charts(profile=false) %}
+<div class="viz">
+{% for id,title in [('distribution','Attendance distribution'),('trend','Attendance trends'),('classes','Class performance'),('absence','Frequent absentees')] %}
+{% if not profile or id=='distribution' %}
+<section class="card plot"><h3>{{title}}</h3>
+{% if id=='trend' %}<select aria-label="Trend interval" id="interval"><option>Daily</option><option>Weekly</option><option>Monthly</option></select>{% endif %}
+<div class="plot-area"><canvas data-chart="{{id}}" aria-label="{{title}}" role="img"></canvas></div>
+<div class="key"></div></section>{% endif %}{% endfor %}
+<section class="card calendar"><div class="row"><h3>Attendance calendar</h3><div><button type="button" class="light prev" aria-label="Previous month">‹</button> <b class="month"></b> <button type="button" class="light next" aria-label="Next month">›</button></div></div>
+<div class="days"></div><p>Green ≥ 90% present · Gold ≥ 80% · Maroon below 80% · Select a date for details.</p><div class="day-detail" aria-live="polite"></div></section>
+</div>
+{% endmacro %}
+<div id="payload" hidden data-info="{{a.charts|tojson|forceescape}}"></div>
+<section id="filters" class="card" hidden>
+<form method="get" id="criteria">
+<input type="hidden" name="class_id" value="{{cid}}">
+{% if q.get('student') %}<input type="hidden" name="student" value="{{a.student}}">{% endif %}
+<div class="filter-grid">
+<label>Class<select name="scope"><option value="0">All authorized classes</option>
+{% for c in classes %}<option value="{{c.class_id}}" {% if c.class_id==a.scope %}selected{% endif %}>{{c.course_code}} · {{c.course_name}} #{{c.class_id}}</option>{% endfor %}</select></label>
+<label>Search<input type="search" name="search" placeholder="Student or course" value="{{q.get('search','')}}"></label>
+<label>From<input type="date" name="start" value="{{q.get('start','')}}"></label>
+<label>Through<input type="date" name="end" value="{{q.get('end','')}}"></label>
+</div>
+<details {% if q.get('risk') or q.get('status') or q.get('month') or q.get('professor') or q.get('flag') %}open{% endif %}><summary>More filters & sorting</summary>
+<div class="filter-grid">
+{% if admin %}<label>Professor<select name="professor"><option value="">All professors</option>{{options(a.profs.items(),'professor')}}</select></label>{% endif %}
+{% for key,label in [('code','Course code'),('name','Student name'),('number','Student number'),('month','Month')] %}
+<label>{{label}}<input type="{{'month' if key=='month' else 'search'}}" name="{{key}}" value="{{q.get(key,'')}}"></label>{% endfor %}
+{% for key,label,choices in [('status','Status',statuses),('risk','Risk level',a.risks),('flag','Monitoring group',['Frequent absences','Frequent late arrivals','Consecutive absences','Declining attendance','Professor attention'])] %}
+<label>{{label}}<select name="{{key}}"><option value="">All</option>{% for choice in choices %}<option {% if choice==q.get(key) %}selected{% endif %}>{{choice}}</option>{% endfor %}</select></label>{% endfor %}
+<label>Sort by<select name="sort"><option value="">Default</option>{{options([('date','Date'),('name','Student'),('number','Number'),('code','Course code'),('course','Course'),('n','Sessions'),('p','Present'),('a','Absent'),('l','Late'),('pr','Present %'),('lr','Late %'),('ar','Absence %'),('color','Risk')],'sort')}}</select></label>
+<label>Order<select name="direction">{{options([('asc','Ascending'),('desc','Descending')],'direction')}}</select></label>
+</div></details>
+<div class="actions"><button>Apply Filters</button><a id="reset" href="/">Reset Filters</a><small>{{a.period}} · {{a.courses|length}} classes</small></div>
+{% if q.get('status') %}<p>Showing students with {{q.status}} entries. Register rows match that status. Rates and summaries use all their recorded marks in this period.</p>{% endif %}
+{% if a.kind in ['frequent','late'] %}<p>Filtered to {{a.title}} participants.</p>{% endif %}
+</form></section>
+<div id="overview" class="panel">
+<section class="banner"><div><div class="tag">{{'Institution overview' if admin else 'My classes'}}</div>
+<h2>{{a.courses[0].course_name if a.courses|length==1 else 'Attendance overview'}}</h2><p>{{a.period}} · Finalized sessions</p></div>
+<a href="#attendance" class="btn gold">{{'Manage enrollment' if admin else 'Take attendance'}} {{icon('arrow')}}</a></section>
+<div class="stat-grid">{% for label,value,symbol,target in a.cards %}
+<a href="#{{target if target in ['students','monitoring'] else 'overview'}}" class="card" data-jump="{{target}}"><span class="tile">{{icon(symbol)}}</span><small>{{label}}</small><strong>{{value}}</strong></a>{% endfor %}</div>
+{{charts()}}
+<section class="card"><h3>Recent sessions</h3>
+<div id="latest"></div><a href="#report">View reports →</a></section>
+</div>
+{% macro disclaimer() %}<p class="policy">Configurable demonstration thresholds only. These are not official PUP academic policies. Under {{a.limits[0]}} records is insufficient. Warning starts at {{a.limits[1]|float}}% absence and high risk at {{a.limits[2]|float}}%. No automatic penalties.</p>{% endmacro %}
+<div id="students" class="panel" hidden>
+{% if a.profile %}{% set p=a.profile %}
+<section class="card"><a href="/?class_id={{p.cid}}&scope={{p.cid}}#students">← Student Analytics</a>
+<h2>{{p.name}} · {{p.number}}</h2>{{badge(p)}}
+<p>{{p.code}} · {{p.course}} · Class #{{p.cid}} · {{p.teacher}} · {{p.schedule or ''}}</p>
+<p>{{a.summary}}</p>{{disclaimer()}}
+<a class="btn" href="#report">Individual report & exports</a> <button class="light print-profile">Print / Save PDF</button>
+</section>{{charts(true)}}
+<section class="card"><h3>Attendance history</h3><div class="scroll"><table class="paged"><thead><tr><th>Date</th><th>Session</th><th>Professor</th><th>Status</th></tr></thead><tbody>{% for e in p.entries|reverse %}<tr><td>{{e.day}}</td><td>#{{e.sid}}</td><td>{{e.recorder}}</td><td>{{e.status}}</td></tr>{% endfor %}</tbody></table></div></section>
+{% else %}
+<section class="card"><h2>Student Analytics</h2>{{disclaimer()}}
+<div class="scroll"><table class="paged"><thead><tr>{% for label in ['Number','Student','Code','Course','Sessions','Present','Late','Absent','Present %','Late %','Absence %','Risk','Profile'] %}<th>{{label}}</th>{% endfor %}</tr></thead><tbody>
+{% for p in a.group %}<tr>{% for k in ['number','name','code','course','n','p','l','a','pr','lr','ar'] %}<td>{{p[k]}}</td>{% endfor %}<td>{{badge(p)}}</td><td><a href="/?class_id={{p.cid}}&scope={{p.cid}}&student={{p.id}}&kind=individual#students">View details</a></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}</div>
+<div id="monitoring" class="panel" hidden><section class="card"><h2>Early warning review</h2>{{disclaimer()}}
+<div class="actions">{% for flag in ['Frequent absences','Frequent late arrivals','Consecutive absences','Declining attendance','Professor attention'] %}<a class="btn light" href="{{link('monitoring',{'flag':flag})}}">{{flag}}</a>{% endfor %}</div>
+<div class="scroll"><table class="paged"><thead><tr><th>Student</th><th>Course</th><th>Absences</th><th>Late</th><th>Risk</th><th>Review signals</th></tr></thead><tbody>
+{% for p in a.group if p.flags %}<tr><td><a href="/?class_id={{p.cid}}&scope={{p.cid}}&student={{p.id}}&kind=individual#students">{{p.name}} · {{p.number}}</a></td><td>{{p.code}}</td><td>{{p.a}}</td><td>{{p.l}}</td><td>{{badge(p)}}</td><td>{{p.flags|join(' · ')}}</td></tr>{% endfor %}</tbody></table></div></section></div>

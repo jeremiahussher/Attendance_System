@@ -1,0 +1,12 @@
+aside nav{gap:3px;margin:18px 0}
+aside nav a{padding:9px 8px;font-size:14px;gap:8px}
+.management .card{margin-bottom:16px;overflow-wrap:anywhere}
+.management label{display:block;margin:10px 0}
+.management input[type=checkbox]{width:auto;min-height:auto;display:inline}
+.dbtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.dbstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px;margin-bottom:18px}
+.dbstats .card{padding:20px;margin:0}
+.dbstats b{display:block;margin-top:7px;font-size:18px}
+.ok{color:var(--green)}.issue{color:var(--accent)}
+@media(max-width:850px){aside nav{margin:8px 0 0}aside nav a{font-size:12px;flex:none}.dbtabs a{flex:auto}}
+

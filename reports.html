@@ -1,0 +1,34 @@
+{% macro grid(indices,mode) %}
+<table class="{{mode}} {{'matrix' if a.kind=='matrix' else ''}}"><thead><tr>{% for i in indices %}<th>{{a.columns[i]}}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in a.data %}<tr>{% for i in indices %}<td {% if row[i] in ['P','A','L','Present','Absent','Late'] %}data-mark="{{row[i][0]}}"{% endif %}>{{row[i]}}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% endmacro %}
+<section class="card">
+<div class="actions tools"><label>Report type<select name="kind" form="criteria" id="report-type">{{options(a.titles.items(),'kind',a.kind)}}</select></label>
+{% if a.kind=='individual' %}<label>Student<select id="individual-picker">
+{% for c,id,name,number,code in a.choices %}<option value="/?class_id={{c}}&scope={{c}}&student={{id}}&kind=individual#report">{{name}} · {{number}} · {{code}}</option>{% endfor %}
+</select></label><a href="/#students">All students</a>{% endif %}
+<a class="btn light" href="{{link('report',{'csv':1,'scope':a.scope})}}">Export CSV</a>
+<a class="btn light" href="{{link('report',{'xlsx':1,'scope':a.scope})}}">Export Excel</a>
+<button type="button" id="print">Print / Save PDF</button></div>
+<div class="report-brand"><div><b>{{university}}</b><br>{{campus}} · AttendTrack</div><div><time class="campus-time"></time>{{location_label}}</div></div>
+<h2>{{a.title}}</h2>
+{% if a.profile %}<h3>{{a.profile.name}} · {{a.profile.number}} · {{a.profile.risk}}</h3>{% endif %}
+{% for c in a.courses %}<small>{{c.course_code}} · {{c.course_name}} #{{c.class_id}} · {{c.full_name}}</small>{% endfor %}
+<p>{{a.period}}</p><p class="report-total">{{a.summary}}</p>
+{% if q.get('status') %}<p>{{q.status}} filter · Totals and rates include all marks for matching students.</p>{% endif %}
+{% if a.kind=='risk' %}{{disclaimer()}}{% endif %}
+{% if a.kind=='matrix' %}<p>P = Present · L = Late · A = Absent · — = No entry. Columns show posting date and session ID.</p>{% endif %}
+{% if a.data %}
+{% set n=a.columns|length %}
+<div class="scroll report-grid">{{grid(range(n),'paged')}}</div>
+{% if a.kind=='matrix' %}<div class="paper-only">{% for start in range(3,[4,n-4]|max,6) %}
+<div class="sheet"><b>{{a.title}} · {{campus}} · {{a.period}}</b>
+{{grid([0,1,2]+range(start,[start+6,n-4]|min)|list+range(n-4,n)|list,'')}}</div>{% endfor %}</div>{% endif %}
+{% else %}<p>No matching records in this period.</p>{% endif %}
+<p class="prepared">Prepared by {{user.full_name}} · Signature __________________________</p></section>
+{% if course and history and not a.student and a.kind=='lines' and not (q.get('risk') or q.get('name') or q.get('number') or q.get('status') or q.get('search') or q.get('month') or q.get('flag') or q.get('professor') or q.get('code')) and (not a.scope or a.scope==cid) %}
+<section class="card corrections"><h3>Session history · {{course.course_code}}</h3>
+{% for sid,lines in history.items() %}<details><summary>{{lines[0].session_date|long_date}} · #{{sid}} · {{lines[0].recorder}} · {{lines|length}} marks</summary>
+{% if admin %}{% for r in lines %}<div class="row">{{r.full_name}} · {{r.student_number}} <b>{{r.status}}</b></div>{% endfor %}
+{% else %}{{roll(lines,sid)}}{% endif %}</details>{% endfor %}</section>
+{% endif %}

@@ -1,0 +1,22 @@
+<section class="card panel" id="manage" hidden>
+<h2>School directory</h2>
+<details><summary>Staff accounts ({{users|length}})</summary>
+<form method="post" class="inline">{{token('user')}}
+<label>Full name<input required name="full_name" maxlength="120"></label>
+<label>Username<input required name="username" maxlength="50"></label>
+<label>Password (12–128 characters, three character types)<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+<label>Role<select name="role"><option>Professor</option><option>Admin</option></select></label><button>Add account</button></form>
+{% for u in users %}<div class="row"><div>{{u.full_name}} · {{u.username}}<small>{{u.role}} · {{'Active' if u.is_active else 'Inactive'}}</small></div>
+{% if u.user_id!=user.user_id %}{{button('toggleUser',u.user_id,'Deactivate' if u.is_active else 'Activate')}}{% endif %}</div>{% endfor %}
+</details>
+<details><summary>Students ({{students|length}})</summary>
+<form class="inline" method="post">{{token('student')}}
+<label>Student number<input required name="number" maxlength="30"></label>
+<label>Full name<input required name="full_name" maxlength="120"></label><button>Add student</button></form>
+{% for s in students %}<div class="row"><div>{{s.full_name}}<small>{{s.student_number}} · {{'Active' if s.is_active else 'Inactive'}}</small></div>{{button('toggleStudent',s.student_id,'Deactivate' if s.is_active else 'Activate')}}</div>{% endfor %}</details>
+<details><summary>Add a class</summary><form class="inline" method="post">{{token('class')}}
+<label>Course code<input required name="code" maxlength="20"></label>
+<label>Course name<input required name="name" maxlength="120"></label>
+<label>Schedule<input name="schedule" maxlength="120"></label>
+<label>Professor<select required name="prof"><option value="">Assign professor</option>{% for u in users if u.is_active and u.role=='Professor' %}<option value="{{u.user_id}}">{{u.full_name}} ({{u.username}})</option>{% endfor %}</select></label><button>Add class</button></form></details>
+</section>

@@ -1,0 +1,9 @@
+Flask>=3.1,<4
+PyMySQL[rsa]>=1.1.2,<2
+tzdata
+qrcode>=8,<9
+Pillow>=11.3,<14
+waitress>=3,<4
+openpyxl>=3.1,<4
+# Analytics charts use the vendored Chart.js 4.4.9. Browser tests optionally use Playwright.
+# Phase 7 uses Python 3.11+ standard library and PyMySQL. Install MySQL 8.4 client tools separately for logical backups.

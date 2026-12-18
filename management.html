@@ -1,0 +1,51 @@
+{% macro events(list) %}
+<div class="scroll"><table><thead><tr>{% for k in ['Time · PHT','Category','Actor ID','Action','Result','Record ID'] %}<th>{{k}}</th>{% endfor %}</tr></thead><tbody>
+{% for e in list %}<tr><td>{{e.timestamp}}</td><td>{{e.category}}</td><td>{{e.actor or '—'}}</td><td>{{e.action}}</td><td>{{e.result}}</td><td>{{e.record or '—'}}</td></tr>{% else %}<tr><td colspan="6">No matching events.</td></tr>{% endfor %}
+</tbody></table></div>{% endmacro %}
+{% macro password(reset=false) %}
+<form method="post" data-confirm="{{'Reset this account password?' if reset else 'Change your password?'}}" data-detail="Existing sessions for the affected account will be signed out.">
+{{token('reset' if reset else 'change')}}
+{% if reset %}<label>Staff account<select name="target" required><option value="">Select account</option>{% for u in staff %}<option value="{{u.user_id}}">{{u.username}}</option>{% endfor %}</select></label>{% endif %}
+<label>Your current password<input type="password" required name="current" autocomplete="current-password"></label>
+<label>New password<input type="password" required minlength="12" maxlength="128" name="new" autocomplete="new-password"></label>
+<label>Confirm new password<input type="password" required minlength="12" maxlength="128" name="confirm" autocomplete="new-password"></label>
+{% if reset %}<label><input name="confirmed" value="yes" type="checkbox" required> I verified the staff account and authorize this reset.</label>{% endif %}
+<button>{{'Reset password' if reset else 'Change password'}}</button></form>
+{% endmacro %}
+<div class="management">
+<div class="heading"><div><small>{{campus}}</small><h1>{{section}}</h1></div><span class="badge">{{'Production · HTTPS required' if production else 'Classroom mode'}}</span></div>
+{% if section=='Settings' %}
+<p>Use 12–128 characters with at least three of uppercase, lowercase, numbers and symbols.</p>
+<div class="columns"><section class="card"><h2>Change password</h2>{{password()}}</section>
+{% if admin %}<section class="card"><h2>Staff password reset</h2>{{password(true)}}</section>{% endif %}</div>
+{% elif section=='Activity Logs' %}
+<section class="card"><form class="inline"><label>Category<select name="category"><option value="">All events</option>{% for k in categories %}<option {% if request.args.category==k %}selected{% endif %}>{{k}}</option>{% endfor %}</select></label>
+<label>Search events<input name="search" value="{{request.args.search}}"></label><button>Filter</button><a href="/activity">Reset</a></form>
+{{events(items)}}<div class="row">{% if n>1 %}<a href="{{url_for('activity',n=n-1,search=request.args.search|default(''),category=request.args.category|default(''))}}">Previous</a>{% endif %}Page {{n}} of {{pages}}{% if n<pages %}<a href="{{url_for('activity',n=n+1,search=request.args.search|default(''),category=request.args.category|default(''))}}">Next</a>{% endif %}</div></section>
+{% else %}
+<div class="dbtabs">{% for id,title in tabs.items() %}<a href="/database?tab={{id}}" class="btn {{'light' if tab!=id else ''}}">{{title}}</a>{% endfor %}</div>
+{% if tab=='overview' %}
+<div class="dbstats">
+{% for title,value in [('Database engine',health.engine),('Version',health.version),('Connection','Connected' if health.connected else 'Unavailable'),('Health',health.status),('Database size',('%s bytes'|format(health.size)) if health.size!=none else 'Unknown'),('Tables',health.tables),('Last verified backup',last_verified),('Successful integrity check',last_check),('Last maintenance review',last_review)] %}
+<div class="card"><small>{{title}}</small><b class="{{'ok' if value in ['Healthy','Connected'] else 'issue' if value in ['Critical','Warning','Unable to verify'] else ''}}">{{value if value!=none else 'No record yet'}}</b></div>
+{% endfor %}</div>
+<section class="card"><h2>Record counts</h2>{% for name,total in health.counts.items() %}<div class="row">{{name}}<b>{{total}}</b></div>{% endfor %}</section>
+{% elif tab=='backup' %}
+<section class="card"><h2>Backup history</h2><p>Last successful backup · {{last_backup or 'None verified'}}</p>
+<form method="post" data-confirm="Create and verify a full backup?">{{token('create')}}<button>Create Backup</button></form>
+{% for m in backups %}<div class="row"><div><b>{{m.name}}</b><small>{{m.created}} · {{m.engine}} · {{m.size}} bytes · {{m.schedule}}</small>
+<small>SHA-256 · {{m.sha256}}</small><span class="badge">{{m.status}}</span> <small>Last verification · {{m.verified or 'None'}}</small></div>
+<form method="post">{{token('verify')}}<input type="hidden" name="name" value="{{m.name}}"><button class="light">Verify Backup</button></form></div>{% else %}<p>No managed backup history.</p>{% endfor %}
+<h3>Retention preview · {{days}} days</h3><p>{{retention|join(', ') or 'No eligible backups'}}. Nothing is deleted.</p></section>
+{% elif tab=='checks' %}
+<section class="card"><h2>{{health.status}}</h2><p>Read-only checks cover structure, constraints, duplicate keys, foreign keys, roles, statuses and complete sessions.</p>
+{% for level,title,action in health.findings %}<div class="row"><b>{{level}} · {{title}}</b>{{action}}</div>{% else %}<p>No inconsistencies detected.</p>{% endfor %}
+<form method="post">{{token('check')}}<button>Run integrity check</button></form></section>
+{% elif tab=='security' %}
+<section class="card"><h2>Recent security and operation alerts</h2>{{events(alerts)}}<a href="/activity">View activity logs →</a></section>
+{% elif tab=='maintenance' %}
+<section class="card"><h2>Maintenance review</h2><p>Daily · Check backup completion. Weekly · Verify a separate restore. Monthly · Review storage, privileges, plans and constraints. Annually · Review archive policy.</p><p>Last review · {{last_review or 'No record yet'}}</p>
+<form method="post">{{token('maintenance')}}<button>Run read-only review</button></form></section>
+{% else %}
+<section class="card"><h2>Recovery information</h2><p>Planning targets · 24-hour recovery point and four-hour recovery time.</p><p>Verify the checksum, restore to a separate database and compare all six tables and attendance joins. Follow RECOVERY_GUIDE.md for DBA approval and offline cutover. No live replacement is available here.</p></section>
+{% endif %}{% endif %}</div>

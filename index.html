@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{session.get('csrf','')}}">
+<title>AttendTrack · University attendance</title>
+<link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/style.css">
+{% if page=='scan' %}<script defer src="/assets/jsQR.js"></script>{% endif %}
+<script defer src="/assets/script.js"></script>
+{% if user %}<link rel="stylesheet" href="/assets/management.css">{% endif %}
+{% if page=='dashboard' %}<link rel="stylesheet" href="/assets/analytics.css">
+<script defer src="/assets/chart.js"></script><script defer src="/assets/analytics.js"></script>{% endif %}
+</head>
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-{{name}}"/></svg>
+{%- endmacro %}
+{% macro token(a) -%}
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<input type="hidden" name="action" value="{{a}}">
+{%- endmacro %}
+{% macro button(a,id,label) %}
+<form method="post" data-confirm="{{label}} this entry?">{{token(a)}}<input type="hidden" name="id" value="{{id}}"><button class="light">{{label}}</button></form>
+{% endmacro %}
+{% macro roll(list,sid=0) %}
+<form method="post" action="/?class_id={{cid}}#report" class="roll" {% if not sid %}id="register" data-course="{{course.course_code}} &middot; {{course.course_name}}" data-prof="{{course.full_name}}" data-date="{{today}}"{% endif %}>{{token('save')}}
+<input type="hidden" name="session_id" value="{{sid}}">
+{% if not sid %}<div class="table-head" hidden><b>Student &middot; Number</b><b>Submission &middot; Time &middot; Signature</b><b>Attendance status</b></div>{% endif %}
+{% for p in list %}
+<div class="row person" data-student="{{p.student_id}}">
+<div class="identity"><b>{{p.full_name}}</b><small>{{p.student_number}}</small></div>
+{% if not sid %}<div class="evidence" hidden><span></span><div class="review" hidden>
+<button type="button" data-review="view" class="light" aria-label="Preview signature"><img class="thumb" alt="Signature"></button>
+<button type="button" data-review="approved">Approve</button>
+<button type="button" data-review="rejected" class="light">Reject</button>
+</div></div>{% endif %}
+<div class="choices" role="group" aria-label="{{p.full_name}}">
+{% for status in statuses %}
+<label><input required type="radio" name="mark_{{p.student_id}}" value="{{status}}" {% if p.status==status %}checked{% endif %}><span>{{status}}</span></label>
+{% endfor %}</div></div>
+{% endfor %}
+<div class="row"><output></output><button type="submit" {% if not sid %}id="finalize"{% endif %}>{{'Save corrections' if sid else 'Finalize Attendance'}}</button></div>
+</form>
+{% endmacro %}
+<body data-page="{{page}}" data-class="{{cid or ''}}">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<g id="i-check"><path d="M4 12l5 5L20 6"/></g><g id="i-cross"><path d="M5 5l14 14M19 5 5 19"/></g><g id="i-alert"><path d="M12 2L1 21h22zM12 9v5m0 2v2"/></g>
+<g id="i-cap"><path d="m1 8 11-5 11 5-11 5zM5 10v6q7 6 14 0v-6m3-1v8"/></g>
+<g id="i-grid"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></g>
+<g id="i-qr"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 7h3v3H7zm7 0h3v3h-3zM7 14h3v3H7zm7 0h1v3h2"/></g>
+<g id="i-chart"><path d="M4 3v17h17M9 15v-5m5 5V5m5 10v-3"/></g>
+<g id="i-user"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></g>
+<g id="i-out"><path d="M10 3H4v18h6m-1-9h12m-4-4 4 4-4 4"/></g>
+<g id="i-clock"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
+<g id="i-moon"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></g>
+<g id="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></g>
+<g id="i-arrow"><path d="M4 12h16m-7-7 7 7-7 7"/></g>
+<g id="i-book"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></g>
+</defs></svg>
+{% macro brand() %}<a href="/" class="brand"><span>{{icon('cap')}}</span>AttendTrack</a>{% endmacro %}
+{% if user %}
+<aside>
+{{brand()}}
+<nav aria-label="Workspace">
+<a href="#overview">{{icon('grid')}}Dashboard</a>
+{% if admin %}
+<a href="#manage">{{icon('user')}}User Management</a>
+<a href="#directory">{{icon('user')}}Student Management</a>
+<a href="#classes">{{icon('book')}}Class Management</a>
+<a href="#attendance">{{icon('book')}}Enrollment Management</a>
+{% else %}
+<a href="#attendance">{{icon('book')}}Attendance</a>
+<a href="#qr">{{icon('qr')}}QR Attendance</a>
+{% endif %}
+<a href="#students">{{icon('chart')}}{{'Analytics' if admin else 'Student Analytics'}}</a>
+<a href="#monitoring">{{icon('alert')}}Attendance Monitoring</a>
+<a href="#report">{{icon('chart')}}Reports</a>
+{% if admin %}
+<a href="/database" {% if section=='Database Management' %}class="active"{% endif %}>{{icon('grid')}}Database Management</a>
+<a href="/activity" {% if section=='Activity Logs' %}class="active"{% endif %}>{{icon('clock')}}Activity Logs</a>
+{% endif %}
+<a href="/settings" {% if section=='Settings' %}class="active"{% endif %}>{{icon('user')}}Settings</a>
+</nav>
+<div class="account"><b>{{user.full_name}}</b><small>{{user.role}}</small>
+<form method="post" action="/">{{token('logout')}}<button>{{icon('out')}}Sign out</button></form></div>
+</aside>
+{% endif %}
+<div class="workspace">
+<header>
+{% if not user %}{{brand()}}{% else %}<b>{{user.role}} workspace</b>{% endif %}
+<div class="institution"><b>{{university}}</b><small>{{campus}}</small></div>
+<div class="clock">{{icon('clock')}}<div><time id="clock" class="campus-time"></time><span id="location">{{location_label}}</span></div></div>
+<button id="theme" type="button" class="light" aria-label="Switch color mode" title="Switch color mode">{{icon('moon')}}{{icon('sun')}}</button>
+</header>
+<main>
+{% for msg in get_flashed_messages() %}<p class="notice" role="status">{{msg}}</p>{% endfor %}
+{% if page=='management' %}{% include 'management.html' %}
+{% elif page=='home' %}
+<section class="hero">
+<div><div class="tag">University attendance system</div>
+<h1>Attendance portal</h1><p>Check in for class or manage your class register.</p></div>
+<svg viewBox="0 0 520 268" class="campus" aria-hidden="true">
+<defs>
+<g id="col"><path d="M0 0h24v7h-3v90h3v7H0v-7h3V7H0zM3 7h18M3 97h18M9 12v79m6-79v79"/></g>
+<g id="wing"><path d="M0 140h108v92H0zm0-6h108v6H0zm0 48h108v6H0z"/>{% for x in [10,35,60,85] %}<path d="M{{x}} 174v-23h12v23zM{{x}} 220v-23h12v23z"/>{% endfor %}</g>
+</defs>
+<circle cx="260" cy="147" r="129" opacity=".35"/><circle cx="260" cy="147" r="115" opacity=".35"/>
+<path d="M260 53V4q17 10 37 3v19q-19 7-37-3M98 113l162-60 162 60zM135 106l125-45 125 45zM108 113h304v11H108zM104 229h312v7H104zm-10 7h332v7H94zm-10 7h352v7H84zM16 250h488M0 257h520"/>
+<circle cx="260" cy="87" r="14"/><path d="M260 78v9l6 4"/>
+{% for x in [116,169,222,274,327,380] %}<use href="#col" x="{{x}}" y="125"/>{% endfor %}
+<use href="#wing"/><use href="#wing" x="412"/>
+</svg>
+</section>
+<div class="portals">
+{% for path,symbol,title,description in [('/scan','qr','Student Attendance','Scan your professor’s QR code and sign in for class.'),('/login','user','Staff Login','Open your dashboard, manage attendance and view reports.')] %}
+<a class="card portal" href="{{path}}"><span class="tile">{{icon(symbol)}}</span><div><h2>{{title}}</h2><p>{{description}}</p></div>{{icon('arrow')}}</a>
+{% endfor %}
+</div>
+{% elif not user %}
+<section class="card public">
+<a href="/" class="back">← Attendance portal</a>
+{% if page=='login' %}
+<h1>Staff sign in</h1><p>For professors and administrators</p>
+<form method="post" action="/">{{token('login')}}
+<label>Username<input name="username" maxlength="50" required autocomplete="username"></label>
+<label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+<button>Sign in {{icon('arrow')}}</button></form>
+{% elif page=='scan' %}
+<h1>Student Attendance</h1><p>Scan the QR code displayed by your professor.</p>
+<div class="viewfinder"><video playsinline muted hidden id="camera"></video></div>
+<p id="cameraStatus" role="status"></p>
+<button id="scan">{{icon('qr')}}Scan QR Code</button>
+<label class="upload">Upload a QR image<input type="file" accept="image/*" id="upload"></label>
+<p>You can also scan the code with your phone’s Camera app and open the link directly.</p>
+{% elif page=='sign' %}
+<div id="entry">
+<h1>Class check-in</h1><h3>{{course.course_code}} · {{course.course_name}}</h3><p>{{course.full_name}}</p>
+<form id="checkin" method="post">
+<label>Student number<input required name="number" maxlength="30" autocomplete="off" placeholder="e.g. 2026-0001"></label>
+<output id="verified" aria-live="polite"></output><div class="row"><b>Your signature</b><button class="light" type="button" id="clear">Clear signature</button></div>
+<canvas width="640" height="200" id="pad" aria-label="Draw your signature"></canvas>
+<p>Sign with your finger or mouse. Your professor will review the signature. It is removed when the register is finalized or canceled.</p>
+<button type="submit">Submit attendance</button></form></div>
+<div hidden id="receipt"><h1>Check-in received</h1><span class="badge pending">Pending professor approval</span><p>Your attendance is awaiting professor confirmation. You can close this page.</p></div>
+{% else %}<h1>Unable to continue</h1><p>{{message}}</p>{% endif %}
+</section>
+{% else %}
+<div class="heading">
+<div><small>{{campus|upper}}</small><h1 id="title">Dashboard</h1></div>
+{% if classes %}<form id="choose"><label>Selected class<select name="class_id" id="course">
+{% for c in classes %}<option value="{{c.class_id}}" {% if c.class_id==cid %}selected{% endif %}>{{c.course_code}} · {{c.course_name}} (#{{c.class_id}})</option>{% endfor %}</select></label></form>{% endif %}</div>
+{% set a=analysis %}
+{% from 'analytics.html' import options,link,disclaimer with context %}
+{% include 'analytics.html' %}
+{% if admin %}{% include 'directory.html' %}{% endif %}
+<div class="panel" id="attendance" hidden>
+{% if course %}
+<section class="card register"><small>{{course.course_code}} · {{people|length}} ACTIVE STUDENTS</small><h2>{{course.course_name}}</h2><p>{{course.full_name}} · {{course.schedule or 'No schedule listed'}}</p>
+{% if admin %}
+<h3>Class roster</h3>
+<form class="inline" method="post">{{token('enroll')}}<select required name="id" aria-label="Choose a student"><option value="">Choose a student</option>{% for s in students if s.is_active and not s.roster_id %}<option value="{{s.student_id}}">{{s.full_name}} · {{s.student_number}}</option>{% endfor %}</select><button>Enroll</button></form>
+{% for s in students if s.roster_id %}<div class="row"><div>{{s.full_name}}<small>{{s.student_number}} {{'· Inactive' if not s.is_active}}</small></div>{{button('remove',s.student_id,'Remove from class')}}</div>{% endfor %}
+{% else %}
+<div id="qrControls"><h3>QR Attendance</h3>
+{% if public_url %}
+<div class="inline"><label>QR duration (minutes)<input type="number" id="minutes" min="1" max="120" value="5" required></label><label>Late after (minutes from start)<input type="number" id="cutoff" min="0" max="1440" value="5" required></label>
+<button data-op="start" disabled>{{icon('qr')}}Start QR attendance</button>
+<button data-op="regenerate" hidden>Regenerate QR</button>
+<button data-op="close" class="light" hidden>Close scanning</button>
+<button data-op="cancel" class="light" hidden>Cancel activity</button></div>
+<div hidden id="activity">
+<div id="display"><img alt="Scan to check in" id="qr"><button id="enlarge" class="light">Enlarge QR</button></div>
+<div><h3 id="timer"></h3><p id="address"></p><b id="live" aria-live="polite"></b><p id="guidance">Review each signature. Approve to apply the suggested mark unless manually set or reject and mark manually. Choose the final status for every student, then close scanning and confirm.</p></div>
+</div>
+<section id="monitor" hidden>
+<div class="section-title"><h3>Live monitoring</h3><span class="badge" id="pulse">Connecting...</span></div>
+<div class="metrics">{% for label in ['Enrolled','Submissions','Pending approvals','Present','Late','Absent','Not submitted'] %}<div>{{label}}<strong>0</strong></div>{% endfor %}</div>
+<p id="waiting"></p></section>
+{% else %}<button disabled>Start QR attendance</button><p class="notice">Manual mode · Start the server with <code>--lan</code> to enable classroom QR codes.</p>{% endif %}
+</div>
+{% if people %}<div class="row"><h3>Class register</h3><button class="light" id="absent">Mark remaining absent</button><button class="light" id="present">Mark all present</button></div>{{roll(people)}}
+{% else %}<p>Ask an administrator to enroll active students before taking attendance.</p>{% endif %}
+{% endif %}</section>
+{% else %}<p>No classes assigned yet.</p>{% endif %}</div>
+<div id="report" class="panel" hidden>
+{% set q=request.args %}{% include 'reports.html' %}
+</div>
+{% endif %}
+</main>
+<footer>AttendTrack <span>·</span> {{university}}<br>{{campus}}</footer></div>
+<dialog id="dialog"><h2 id="prompt"></h2><p id="detail"></p><img hidden id="preview" alt="Review">
+<form method="dialog"><button value="cancel" class="light">Cancel</button><button value="ok">Confirm</button></form></dialog>
+<div class="toast" role="status" hidden></div>
+</body></html>
